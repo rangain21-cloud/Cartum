@@ -2199,6 +2199,66 @@ function updateHeader(idLot) {
     el.textContent = idLot ? `Lot ${idLot}` : '';
 }
 
+// ── COMPRESSION DES PHOTOS DE COMMENTAIRE ───────────
+// Une photo de smartphone fait 2 à 6 Mo ; en base64 dans une cellule CSV, cela dépasse
+// largement la limite de LibreOffice Calc (~65 000 caractères par cellule) et rend le
+// fichier énorme. On réduit donc chaque photo (côté max + qualité JPEG) pour que la
+// chaîne base64 reste sous PICTURE_MAX_CHARS caractères.
+const PICTURE_MAX_PX    = 480;    // plus grand côté de départ, en pixels
+const PICTURE_MAX_CHARS = 45000;  // plafond de la chaîne base64 (marge sous les 65 535 de Calc)
+
+function compressImageToBase64(src) {   // src : data URL ou Blob → renvoie le base64 JPEG (sans préfixe)
+    return new Promise((resolve, reject) => {
+        const isBlob = typeof src !== 'string';
+        const url = isBlob ? URL.createObjectURL(src) : src;
+        const img = new Image();
+        img.onload = () => {
+            try {
+                if (isBlob) URL.revokeObjectURL(url);
+                let scale = Math.min(1, PICTURE_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+                let best = null;
+                for (let attempt = 0; attempt < 8; attempt++) {
+                    const w = Math.max(1, Math.round(img.naturalWidth  * scale));
+                    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w; canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+                    ctx.drawImage(img, 0, 0, w, h);
+                    for (const q of [0.75, 0.6, 0.5, 0.4]) {
+                        best = canvas.toDataURL('image/jpeg', q).split(',')[1];
+                        if (best.length <= PICTURE_MAX_CHARS) return resolve(best);
+                    }
+                    scale *= 0.8;   // encore trop lourd : on réduit les dimensions et on recommence
+                }
+                resolve(best);
+            } catch (err) { reject(err); }
+        };
+        img.onerror = () => { if (isBlob) URL.revokeObjectURL(url); reject(new Error('image illisible')); };
+        img.src = url;
+    });
+}
+
+// Recompresse en tâche de fond les photos déjà présentes dans un CSV chargé (anciens fichiers trop lourds)
+async function optimizeExistingPictures() {
+    let n = 0;
+    for (const id of Object.keys(commentsData)) {
+        const c = commentsData[id];
+        if (!c || !c.picture || c.picture.length <= PICTURE_MAX_CHARS) continue;
+        try {
+            const dataUrl = c.picture.startsWith('data:') ? c.picture : 'data:image/jpeg;base64,' + c.picture;
+            c.picture = await compressImageToBase64(dataUrl);
+            n++;
+        } catch (e) { console.warn('Photo non recompressée pour le lot', id, e); }
+    }
+    if (n) {
+        hasUnsaved = true;
+        updateExportBtn();
+        updateCommentDisplay();
+        toast(`${n} photo(s) allégée(s) – pensez à sauvegarder le CSV`);
+    }
+}
+
 // ── COMMENTS ────────────────────────────────────────
 function loadCommentsFromCsv() {
     if (!csvData) return;
@@ -2214,6 +2274,7 @@ function loadCommentsFromCsv() {
         }
     });
     updateExportBtn();
+    optimizeExistingPictures();   // allège les photos trop lourdes déjà présentes dans le CSV
 }
 
 function updateCommentDisplay() {
@@ -2265,13 +2326,11 @@ function cancelComment() {
 }
 function previewCommentImg(input) {
     const file = input.files[0]; if (!file) return;
-    const reader = new FileReader();
-    reader.onload = e => {
-        _pendingImgBase64 = e.target.result.split(',')[1];
-        document.getElementById('commentImgPreviewImg').src = e.target.result;
+    compressImageToBase64(file).then(b64 => {
+        _pendingImgBase64 = b64;
+        document.getElementById('commentImgPreviewImg').src = 'data:image/jpeg;base64,' + b64;
         document.getElementById('commentImgPreview').style.display = 'block';
-    };
-    reader.readAsDataURL(file);
+    }).catch(() => toast('Image illisible'));
 }
 function removeCommentImg() {
     _pendingImgBase64 = null;
