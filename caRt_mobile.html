@@ -2016,6 +2016,7 @@ function renderSvg() {
     document.getElementById('emptyHint').style.display = 'none';
     currentSvg = wrapper.querySelector('svg');
     svgWrapper = wrapper;
+    updateDriveButtons();
     if (currentSvg) {
         currentSvg.style.width = '100%';
         currentSvg.style.height = '100%';
@@ -2691,7 +2692,7 @@ function centerOnElement(el) {
 // ── COULEURS DES BOUTONS DU PAVÉ GOOGLE DRIVE ───────
 // Vert = OK, orange = action requise :
 //  • Connecter            : vert si connecté (jeton valide), orange sinon
-//  • Charger depuis Drive : vert si un CSV est chargé ou présent dans le dossier Drive, orange sinon
+//  • Charger depuis Drive : vert seulement si la carte (SVG) ET la légende (CSV) sont chargées, orange sinon
 //  • Sauvegarder sur Drive: orange si modifications non sauvegardées, vert sinon
 let _driveTokenExpiresAt = 0;     // horodatage d'expiration du jeton (ms)
 let _driveFolderHasCsv   = false; // le dossier Drive contient au moins un CSV (déterminé à la connexion)
@@ -2707,7 +2708,7 @@ function updateDriveButtons() {
     };
     const connected = isDriveConnected();
     set('btnDriveConnect', connected);
-    set('btnDriveLoad', !!csvData || (connected && _driveFolderHasCsv));
+    set('btnDriveLoad', !!svgData && !!csvData);   // vert seulement si la carte (SVG) ET la légende (CSV) sont chargées
     set('btnDriveSave', !hasUnsaved);
 }
 setInterval(() => {   // détecte l'expiration silencieuse du jeton (~1 h)
