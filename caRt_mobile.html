@@ -274,6 +274,21 @@
             border-radius: 50%; margin-right: 2px; flex-shrink: 0;
         }
 
+        /* ── AGENCEMENT (préréglages d'affichage selon l'appareil) ── */
+        /* Le facteur --ui-scale agrandit/réduit le contenu du menu (texte, boutons) ;
+           la largeur du menu est réglée en parallèle par applyAgencement(). */
+        #sidebarHead, #sidebarScroll { zoom: var(--ui-scale, 1); }
+        #agencementSelect {
+            appearance: none; -webkit-appearance: none;
+            background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%238fa8c8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 34px;
+            margin-bottom: 0;
+        }
+        #agencementSelect optgroup { font-weight: 700; font-style: normal; color: var(--text); background: var(--bg-panel); }
+        #agencementSelect option   { font-weight: 400; color: var(--text); background: var(--bg-panel); }
+
         /* ── LISTE LOTS DU PROPRIÉTAIRE ────────── */
         #proprioLots {
             display: none;
@@ -958,6 +973,33 @@
             </div>
         </div>
 
+        <!-- ── E) AGENCEMENT ──────────────────── -->
+        <div class="section-card" id="sec-agencement">
+            <div class="section-header" onclick="toggleSection('sec-agencement')">
+                <span class="section-icon">📐</span>
+                <span class="section-title">Agencement</span>
+                <span class="section-arrow">▶</span>
+            </div>
+            <div class="section-body">
+                <select id="agencementSelect" class="styled-select" onchange="applyAgencement(this.value)">
+                    <optgroup label="Ordinateur">
+                        <option value="ultra">Ultra-compact</option>
+                        <option value="laptop">Laptop 1366</option>
+                        <option value="bureau" selected>Bureau standard 1920</option>
+                        <option value="large">Bureau large 2560</option>
+                    </optgroup>
+                    <optgroup label="Tablette &amp; mobile">
+                        <option value="tablette">Tablette 1024</option>
+                        <option value="phone-xl">Smartphone grand (Pro Max/Ultra)</option>
+                        <option value="phone">Smartphone standard</option>
+                        <option value="phone-s">Smartphone petit (SE/mini)</option>
+                    </optgroup>
+                    <option value="lisible">Lisibilité max</option>
+                </select>
+                <div class="ms-hint" style="margin:6px 0 0">Adapte la largeur du menu et la taille du texte à votre écran. Le choix est mémorisé sur cet appareil.</div>
+            </div>
+        </div>
+
     </div><!-- /sidebarScroll -->
   </div><!-- /sidebar -->
 
@@ -1536,12 +1578,13 @@ let _confirmCb = null;
 
     function applyWidth(w) {
         if (sidebar.classList.contains('collapsed')) return;
-        w = Math.max(200, Math.min(Math.floor(window.innerWidth * 0.75), w));
+        w = Math.max(160, Math.min(Math.floor(window.innerWidth * 0.75), w));
         sidebar.style.width    = w + 'px';
         sidebar.style.minWidth = w + 'px';
         document.documentElement.style.setProperty('--menu-w', w + 'px');
         try { sessionStorage.setItem(KEY, w); } catch(e) {}
     }
+    window.applySidebarWidth = applyWidth; // utilisé par le pavé Agencement
 
     // Restore saved width
     try {
@@ -5541,8 +5584,46 @@ document.getElementById('animIndiModal').addEventListener('click', e => {
 
 // ── GARDE BOUTON RETOUR ANDROID (voir tout en haut du script) ─
 
+// ── AGENCEMENT : préréglages selon l'appareil ────────────────────────
+// w     : largeur du menu latéral (px) — plafonnée à 75 % de l'écran par applySidebarWidth
+// scale : taille du texte/boutons dans le menu (1 = normal)
+const AGENCEMENTS = {
+    'ultra':    { w: 230, scale: 0.80 },
+    'laptop':   { w: 270, scale: 0.90 },
+    'bureau':   { w: 300, scale: 1.00 },   // valeur par défaut (comportement historique)
+    'large':    { w: 380, scale: 1.25 },
+    'tablette': { w: 320, scale: 1.10 },
+    'phone-xl': { w: 250, scale: 0.95 },
+    'phone':    { w: 230, scale: 0.90 },
+    'phone-s':  { w: 190, scale: 0.85 },
+    'lisible':  { w: 9999, scale: 1.40 }   // largeur maximale autorisée + texte agrandi
+};
+const AGENCEMENT_KEY = 'cartum_agencement';
+
+function applyAgencement(key, save = true) {
+    const p = AGENCEMENTS[key] || AGENCEMENTS['bureau'];
+    if (!AGENCEMENTS[key]) key = 'bureau';
+    document.documentElement.style.setProperty('--ui-scale', p.scale);
+    if (typeof window.applySidebarWidth === 'function') window.applySidebarWidth(p.w);
+    const sel = document.getElementById('agencementSelect');
+    if (sel && sel.value !== key) sel.value = key;
+    if (save) { try { localStorage.setItem(AGENCEMENT_KEY, key); } catch (e) {} }
+}
+
+function initAgencement() {
+    let key = 'bureau';
+    try { key = localStorage.getItem(AGENCEMENT_KEY) || 'bureau'; } catch (e) {}
+    // Au premier lancement (rien de mémorisé), on ne change rien à l'affichage actuel.
+    let hasSaved = false;
+    try { hasSaved = !!localStorage.getItem(AGENCEMENT_KEY); } catch (e) {}
+    const sel = document.getElementById('agencementSelect');
+    if (sel && AGENCEMENTS[key]) sel.value = key;
+    if (hasSaved) applyAgencement(key, false);
+}
+
 // ── INIT ─────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+    initAgencement();
     checkDriveCallback();
     document.getElementById('sec-drive').classList.add('expanded');
     popStatsRefresh();
