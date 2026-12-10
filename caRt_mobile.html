@@ -381,6 +381,9 @@
         .btn-parme:hover { background: #bb90d1; }
         .btn-sm { padding: 7px 10px; font-size: 0.78rem; }
         .btn-full { width: 100%; justify-content: center; }
+        /* Boutons du pavé Google Drive : orange = action requise, vert = OK (voir updateDriveButtons) */
+        .btn.drive-ok   { background: var(--accent2); color: #fff; }
+        .btn.drive-warn { background: var(--accent3); color: #000; }
         .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 
         .btn-row { display: flex; gap: 7px; flex-wrap: wrap; }
@@ -811,9 +814,9 @@
                 <div id="driveStatus">Non connecté</div>
                 <div id="driveLog" style="font-size:0.72rem;color:var(--text-muted);background:var(--bg-dark);border-radius:6px;padding:6px 8px;margin-bottom:8px;max-height:80px;overflow-y:auto;display:none;font-family:monospace;line-height:1.5;white-space:pre-wrap"></div>
                 <div class="drive-btns">
-                    <button class="btn btn-primary" onclick="driveConnect()">🔗 Connecter</button>
-                    <button class="btn btn-warning" id="btnDriveLoad" onclick="driveLoad()" disabled>⬇ Charger depuis Drive</button>
-                    <button class="btn btn-success" id="btnDriveSave" onclick="driveSave()" disabled>⬆ Sauvegarder sur Drive</button>
+                    <button class="btn drive-warn" id="btnDriveConnect" onclick="driveConnect()">🔗 Connecter</button>
+                    <button class="btn drive-warn" id="btnDriveLoad" onclick="driveLoad()" disabled>⬇ Charger depuis Drive</button>
+                    <button class="btn drive-ok" id="btnDriveSave" onclick="driveSave()" disabled>⬆ Sauvegarder sur Drive</button>
                     <button class="btn btn-muted btn-sm" id="btnDriveChangeFolder" onclick="driveChangeFolder()" disabled>🔁 Changer de dossier</button>
                     <button class="btn btn-warning btn-sm" onclick="driveTest()" style="display:none">🧪 TEST DRIVE</button>
                 </div>
@@ -2001,6 +2004,7 @@ function parseCsv(text) {
             if (currentSvg) { mapElements(); populateProprioFilter(); }
             setLocalStatus(`Légende : ${csvData.length} lignes`, 'ok');
             popStatsRefresh();   // affiche Total/Proprio dès le chargement, sans attendre un clic sur un lot
+            updateDriveButtons();
         }
     });
 }
@@ -2365,6 +2369,7 @@ function updateExportBtn() {
     const has = Object.keys(commentsData).length > 0 && csvData;
     btn.disabled = !has;
     btn.textContent = has && hasUnsaved ? '💾 Sauvegarder le fichier CSV *' : '💾 Sauvegarder le fichier CSV';
+    updateDriveButtons();
 }
 
 // ── CSV EXPORT ──────────────────────────────────────
@@ -2683,6 +2688,36 @@ function centerOnElement(el) {
     } catch(e) {}
 }
 
+// ── COULEURS DES BOUTONS DU PAVÉ GOOGLE DRIVE ───────
+// Vert = OK, orange = action requise :
+//  • Connecter            : vert si connecté (jeton valide), orange sinon
+//  • Charger depuis Drive : vert si un CSV est chargé ou présent dans le dossier Drive, orange sinon
+//  • Sauvegarder sur Drive: orange si modifications non sauvegardées, vert sinon
+let _driveTokenExpiresAt = 0;     // horodatage d'expiration du jeton (ms)
+let _driveFolderHasCsv   = false; // le dossier Drive contient au moins un CSV (déterminé à la connexion)
+function isDriveConnected() {
+    return !!driveToken && Date.now() < _driveTokenExpiresAt;
+}
+function updateDriveButtons() {
+    const set = (id, ok) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.classList.toggle('drive-ok', !!ok);
+        b.classList.toggle('drive-warn', !ok);
+    };
+    const connected = isDriveConnected();
+    set('btnDriveConnect', connected);
+    set('btnDriveLoad', !!csvData || (connected && _driveFolderHasCsv));
+    set('btnDriveSave', !hasUnsaved);
+}
+setInterval(() => {   // détecte l'expiration silencieuse du jeton (~1 h)
+    if (driveToken && Date.now() >= _driveTokenExpiresAt) {
+        driveToken = null;
+        setDriveStatus('Session Drive expirée – reconnectez', 'error');
+    }
+    updateDriveButtons();
+}, 30000);
+
 // ── GOOGLE DRIVE ────────────────────────────────────
 // ── Initialisation gapi + GIS (comme Biblio) ────────────────────────
 function gapiLoaded() {
@@ -2713,6 +2748,7 @@ function gisLoaded() {
                 return;
             }
             driveToken = resp.access_token;
+            _driveTokenExpiresAt = Date.now() + ((resp.expires_in || 3600) - 60) * 1000;
             driveLog('✓ Token GIS reçu, expire dans ~' + Math.round((resp.expires_in || 3600) / 60) + ' min');
             _driveConnected();
         }
@@ -2739,6 +2775,7 @@ function driveConnect() {
 }
 
 function checkDriveCallback() {
+    updateDriveButtons();
     // Avec GIS popup, pas de redirect – rien à lire dans l'URL
     // On tente juste de pré-initialiser GIS si les scripts sont chargés
     if (typeof google !== 'undefined' && google.accounts) {
@@ -2763,6 +2800,7 @@ function _driveConnected() {
     toast('Google Drive connecté ✓');
     prefetchDriveFileList();
     fetchDriveUserInfo();
+    updateDriveButtons();
 }
 
 // Récupère l'email du compte Google connecté (scope "email"), pour l'associer
@@ -2798,6 +2836,8 @@ function prefetchDriveFileList() {
         const folderId = await getOrCreateFolder(DRIVE_FOLDER, false);
         const files = await listDriveFiles(folderId);
         driveLog(`  (anticipation) dossier + liste prêts → ${files.map(f => f.name).join(', ') || 'vide'}`);
+        _driveFolderHasCsv = files.some(f => (f.name || '').toLowerCase().endsWith('.csv'));
+        updateDriveButtons();
         return { folderId, files };
     })().catch(() => null); // best-effort : aucune erreur affichée à l'utilisateur
 }
@@ -3625,6 +3665,7 @@ async function driveTest() {
         driveLog('✗ TEST KO : ' + e.message);
         // Token peut-être expiré – forcer reconnexion
         driveToken = null;
+        updateDriveButtons();
         setDriveStatus('Token expiré – reconnectez', 'error');
         toast('Token expiré – cliquez Connecter');
     }
