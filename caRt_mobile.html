@@ -184,6 +184,17 @@
         #emptyHint svg { width: 64px; height: 64px; opacity: .3; }
         #emptyHint p { font-size: 1rem; opacity: .5; }
 
+        /* ─── PIED DU MENU : utilisateur + CSV ──── */
+        #sidebarFoot {
+            flex-shrink: 0; border-top: 1px solid var(--border);
+            padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+            font-size: 0.72rem; line-height: 1.5; overflow-wrap: anywhere;
+            zoom: var(--ui-scale, 1);
+        }
+        #footUser { color: #ef4444; font-weight: 600; }
+        #footUser.ok { color: #22c55e; }
+        #footCsv { color: var(--text-muted); }
+        #sidebar.collapsed #sidebarFoot { display: none; }
         /* ─── SVG WRAPPER ─────────────────────────── */
 
         /* ─── SECTION CARD ────────────────────────── */
@@ -1001,6 +1012,10 @@
         </div>
 
     </div><!-- /sidebarScroll -->
+    <div id="sidebarFoot">
+        <div id="footUser">● Non connecté</div>
+        <div id="footCsv">CSV : aucun</div>
+    </div>
   </div><!-- /sidebar -->
 
   <!-- ── MAP AREA ─────────────────────────────────── -->
@@ -1609,6 +1624,17 @@ let _confirmCb = null;
     document.addEventListener('touchend',  onEnd);
 })();
 
+// ── PIED DU MENU : utilisateur connecté + CSV utilisé ────────────────
+function updateSidebarFoot() {
+    const user = document.getElementById('footUser');
+    const csv  = document.getElementById('footCsv');
+    if (!user || !csv) return;
+    const ok = isDriveConnected();
+    user.classList.toggle('ok', ok);
+    user.textContent = '● ' + (ok ? (driveUserEmail || 'Connecté (email indisponible)') : 'Non connecté');
+    csv.textContent = 'CSV : ' + (csvData ? (originalCsvFileName || 'nom inconnu') : 'aucun');
+}
+setInterval(updateSidebarFoot, 1000);   // suit connexion, expiration et changement de fichier
 // ── SIDEBAR TOGGLE (burger) ──────────────────────────
 function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
