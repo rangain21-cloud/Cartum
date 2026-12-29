@@ -171,7 +171,6 @@
         #svgWrapper {
             width: 100%; height: 100%;
             transform-origin: 0 0;
-            will-change: transform;
         }
         #svgWrapper svg { width: 100%; height: 100%; display: block; }
 
@@ -1750,6 +1749,7 @@ function onTouchStart(e) {
     const ids = Object.keys(touches);
     if (ids.length === 2) {
         isPinching = true;
+        _touchHasMoved = true;   // un pincement n'est jamais un clic
         const a = touches[ids[0]], b = touches[ids[1]];
         lastDist = Math.hypot(b.x - a.x, b.y - a.y);
         lastCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -1769,6 +1769,8 @@ function onTouchMove(e) {
         const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         const ratio = dist / lastDist;
         const rect = mapArea.getBoundingClientRect();
+        xform.x += center.x - lastCenter.x;   // la carte suit les deux doigts
+        xform.y += center.y - lastCenter.y;
         zoom(center.x - rect.left, center.y - rect.top, ratio);
         lastDist = dist;
         lastCenter = center;
@@ -1792,6 +1794,10 @@ function onTouchEnd(e) {
     Array.from(e.changedTouches).forEach(t => { delete touches[t.identifier]; });
     const ids = Object.keys(touches);
     if (ids.length < 2) isPinching = false;
+    if (ids.length === 1) {   // un doigt reste après le pincement : on repart de sa position actuelle
+        const r = touches[ids[0]];
+        panStart = { px: r.x, py: r.y, tx: xform.x, ty: xform.y };
+    }
     if (ids.length === 0) { panStart = null; _touchHasMoved = false; }
 }
 
@@ -1841,9 +1847,20 @@ function zoom(cx, cy, factor) {
     xform.scale = newScale;
     applyXform();
 }
+let _sharpenTimer = null;
+let _drawnScale = 1;   // échelle à laquelle le SVG est réellement dessiné
+function placeMap() {
+    // taille réelle = netteté vectorielle ; scale() ne sert que pendant le geste
+    svgWrapper.style.width  = (_drawnScale * 100) + '%';
+    svgWrapper.style.height = (_drawnScale * 100) + '%';
+    svgWrapper.style.transform = `translate(${xform.x}px,${xform.y}px) scale(${xform.scale / _drawnScale})`;
+}
 function applyXform() {
-    if (svgWrapper) {
-        svgWrapper.style.transform = `translate(${xform.x}px,${xform.y}px) scale(${xform.scale})`;
+    if (!svgWrapper) return;
+    placeMap();
+    clearTimeout(_sharpenTimer);
+    if (xform.scale !== _drawnScale) {
+        _sharpenTimer = setTimeout(() => { _drawnScale = xform.scale; placeMap(); }, 200);
     }
 }
 
@@ -2712,9 +2729,8 @@ function resetFilter() {
 function resetMapView() {
     if (!svgWrapper) return;
     xform = { x: 0, y: 0, scale: 1 };
-    svgWrapper.style.transition = 'transform 0.4s cubic-bezier(0.4,0,0.2,1)';
+    _drawnScale = 1;   // retour immédiat, sans animation (elle ferait sauter la carte)
     applyXform();
-    setTimeout(() => { svgWrapper.style.transition = ''; }, 420);
 }
 
 function searchLot() {
