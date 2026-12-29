@@ -1826,12 +1826,12 @@ function onMouseUp(e) {
 
 // Point d'entrée unique pour sélectionner un lot à des coordonnées écran
 function trySelectAtPoint(cx, cy) {
-    const el = document.elementFromPoint(cx, cy);
-    if (!el) return;
-    const lotEl = el.closest ? el.closest('[inkscape\\:label]') : null;
-    if (lotEl && lotEl._csvData) {
-        selectLot(lotEl._csvData.IdLot, lotEl);
-    }
+    // parmi les parcelles sous le doigt, on prend la plus petite (cas des parcelles englobées)
+    const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+    const lotEl = document.elementsFromPoint(cx, cy)
+        .filter(el => el._csvData)
+        .sort((a, b) => area(a) - area(b))[0];
+    if (lotEl) selectLot(lotEl._csvData.IdLot, lotEl);
 }
 function onWheel(e) {
     e.preventDefault();
@@ -2150,6 +2150,7 @@ function mapElements() {
             el._origStyleStroke  = el.style.stroke      || '';
             el._origStyleStrokeW = el.style.strokeWidth || '';
             el.style.cursor = 'pointer';
+            el.style.pointerEvents = 'all';   // cliquable à l'intérieur même sans remplissage
             allSvgElements.push(el);
         }
     });
