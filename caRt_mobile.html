@@ -2206,7 +2206,8 @@ function hlClear(el) {
 // Couleur par IdProprio, répartie selon le rang du propriétaire (tri par Id) :
 // la teinte avance de 137,5° (angle d'or) d'un rang au suivant, et la luminosité
 // alterne sur 3 niveaux. La couleur ne dépend ni de la sélection ni du tri affiché.
-const PROPRIO_TONS = [ [85, 52], [95, 34], [90, 74] ];   // [saturation %, luminosité %]
+const PROPRIO_TONS = [ [85, 78], [75, 68], [90, 86] ];   // [saturation %, luminosité %] — tons pastel
+const PROPRIO_OPACITE = 0.45;   // 0 = invisible, 1 = opaque (laisse voir le fond de plan)
 let _proprioRangs = null;
 let _proprioRangsStats = null;
 
@@ -2221,7 +2222,11 @@ function proprioColor(idProprio) {
     const rang = _proprioRangs.get(String(idProprio)) || 0;
     const hue = Math.round((rang * 137.508) % 360);
     const [sat, lum] = PROPRIO_TONS[rang % PROPRIO_TONS.length];
-    return { fill: `hsl(${hue}, ${sat}%, ${lum}%)`, stroke: `hsl(${hue}, ${sat}%, ${Math.round(lum * 0.55)}%)` };
+    return {
+        fill:   `hsla(${hue}, ${sat}%, ${lum}%, ${PROPRIO_OPACITE})`,  // carte
+        swatch: `hsl(${hue}, ${sat}%, ${lum}%)`,                       // pastilles de la liste
+        stroke: `hsl(${hue}, 55%, 45%)`
+    };
 }
 
 // ── LOT CLICK ───────────────────────────────────────
@@ -2620,7 +2625,7 @@ function populateProprioFilter() {
         item.className = 'pc-item' + (isChecked ? ' checked' : '');
         item.dataset.id = p.id;
         item.innerHTML = `<input type="checkbox" ${isChecked ? 'checked' : ''}>
-            <span class="ms-swatch" style="background:${c.fill}"></span>
+            <span class="ms-swatch" style="background:${c.swatch}"></span>
             <span>${escHtml(p.id)}${p.famille ? ' ' + escHtml(p.famille) : ''} — ${p.count} lot${p.count > 1 ? 's' : ''}</span>`;
         item.addEventListener('click', () => toggleProprioSelection(p.id));
         frag.appendChild(item);
@@ -2701,7 +2706,7 @@ function renderProprioLots(idProprioList) {
 
         // En-tête par propriétaire, avec sa pastille de couleur (celle utilisée sur la carte)
         html += `<div style="font-size:0.75rem;color:var(--text-muted);padding:6px 2px 4px;font-weight:600;display:flex;align-items:center">
-            <span class="ms-swatch" style="background:${c.fill}"></span>
+            <span class="ms-swatch" style="background:${c.swatch}"></span>
             Propriétaire ${escHtml(idProprio)} — ${lots.length} lot${lots.length > 1 ? 's' : ''}
         </div>`;
 
@@ -2717,7 +2722,7 @@ function renderProprioLots(idProprioList) {
             if (isSelected) cls += ' selected';
             if (isDimmed)   cls += ' dimmed';
 
-            html += `<div class="${cls}" style="border-left:3px solid ${c.fill}" onclick="selectLotFromList('${r.IdLot}')">
+            html += `<div class="${cls}" style="border-left:3px solid ${c.swatch}" onclick="selectLotFromList('${r.IdLot}')">
                 <div class="pl-item-top">
                     <span class="pl-id">Lot ${r.IdLot}</span>
                     ${hasText || hasCmt ? '<span class="pl-badge">💬</span>' : ''}
